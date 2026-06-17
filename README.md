@@ -25,9 +25,7 @@ RecAI/
  ├── app/                      # Kod źródłowy aplikacji Android (Kotlin, Compose)
  │    ├── src/main/java/       # Logika w architekturze MVVM + Clean Architecture
  │    └── src/main/res/        # Zasoby graficzne, motyw, ikony launcher
- ├── landing-page/             # Folder zawierający dedykowany Landing Page projektu
  ├── CHANGELOG.md              # Rejestr zmian w projekcie Android
- ├── plan-aplikacji-ai-voice-recorder.md # Brief techniczny i etapy rozwoju
  └── README.md                 # Niniejszy dokument
 ```
 
