@@ -195,7 +195,7 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
             Text(
-                text = "RecAI Pro v1.0.0",
+                text = "RecAI Pro v${com.example.recai.BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)

@@ -14,6 +14,7 @@ Głównym wyróżnikiem (USP) projektu jest **100% prywatności** i **architektu
 4. **Transkrypcja Whisper & Podsumowanie GPT**: Użytkownik płaci groszowe stawki bezpośrednio OpenAI za przetworzony czas (Whisper: ~$0.006/min; GPT: ułamki centa za podsumowanie). Wyniki są zapisywane trwale, by uniknąć ponownych kosztów.
 5. **System Tagowania**: Możliwość organizowania nagrań przy pomocy kolorowych, w pełni konfigurowalnych tagów oraz natychmiastowe filtrowanie w bibliotece nagrań.
 6. **Premium Cyberpunk Neon UI**: Luksusowa, ciemna szata graficzna z płynnymi animacjami (w tym pulsacja visualizera audio) i nowoczesnym stylem premium.
+7. **Wysoka Wydajność i Bezpieczeństwo (R8/ProGuard)**: Aplikacja jest zoptymalizowana pod kątem braku memory leaków, posiada w pełni asynchroniczne i bezpieczne dla głównego wątku przetwarzanie bazy danych i kluczy, a wersja release jest rygorystycznie obfuskowana (R8).
 
 ---
 

@@ -34,8 +34,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun saveApiKey() {
-        settingsRepository.saveOpenAiApiKey(_apiKey.value)
-        _isSaved.value = true
+        val key = _apiKey.value.trim()
+        if (key.startsWith("sk-") && key.isNotEmpty()) {
+            settingsRepository.saveOpenAiApiKey(key)
+            _isSaved.value = true
+        } else {
+            _isSaved.value = false
+        }
     }
 
     fun removeApiKey() {

@@ -79,41 +79,38 @@ class DetailViewModel @Inject constructor(
     fun startTranscription() {
         val rec = _recording.value ?: return
         viewModelScope.launch {
-            _isTranscribing.value = true
-            _transcriptionStatus.value = "Łączenie z serwerami OpenAI..."
-            
-            val file = File(rec.filePath)
-            if (!file.exists()) {
-                _transcriptionStatus.value = "Błąd: Plik nagrania nie istnieje."
-                _isTranscribing.value = false
-                return@launch
-            }
-
-            val result = openAiRepository.transcribeFile(file)
-            
-            result.onSuccess { text ->
-                _transcriptionResult.value = text
-                _transcriptionStatus.value = "Generowanie podsumowania..."
+            try {
+                _isTranscribing.value = true
+                _transcriptionStatus.value = "Łączenie z serwerami OpenAI..."
                 
-                val summaryRes = openAiRepository.generateSummary(text)
-                summaryRes.onSuccess { summary ->
-                    _summaryResult.value = summary
-                    _transcriptionStatus.value = null
+                val file = File(rec.filePath)
+                if (!file.exists()) {
+                    _transcriptionStatus.value = "Błąd: Plik nagrania nie istnieje."
+                    return@launch
+                }
+
+                val result = openAiRepository.transcribeFile(file)
+                
+                result.onSuccess { text ->
+                    _transcriptionResult.value = text
+                    _transcriptionStatus.value = "Generowanie podsumowania..."
                     
-                    // Zapis w bazie
-                    withContext(Dispatchers.IO) {
-                        recordingDao.updateTranscriptionAndSummary(rec.id, text, summary)
+                    val summaryRes = openAiRepository.generateSummary(text)
+                    summaryRes.onSuccess { summary ->
+                        _summaryResult.value = summary
+                        _transcriptionStatus.value = null
+                        
+                        // Zapis w bazie
+                        withContext(Dispatchers.IO) {
+                            recordingDao.updateTranscriptionAndSummary(rec.id, text, summary)
+                        }
+                    }.onFailure { error ->
+                        _transcriptionStatus.value = "Błąd podsumowania: ${error.message}"
                     }
                 }.onFailure { error ->
-                    _transcriptionStatus.value = "Błąd podsumowania: ${error.message}"
+                    _transcriptionStatus.value = "Błąd: ${error.message}"
                 }
-            }.onFailure { error ->
-                _transcriptionStatus.value = "Błąd: ${error.message}"
-            }
-            
-            if (_transcriptionStatus.value == null) {
-                _isTranscribing.value = false
-            } else if (_transcriptionStatus.value?.startsWith("Błąd") == true) {
+            } finally {
                 _isTranscribing.value = false
             }
         }

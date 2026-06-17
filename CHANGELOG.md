@@ -2,7 +2,7 @@
 
 Wszystkie znaczące zmiany w tym projekcie będą udokumentowane w tym pliku.
 
-## [Unreleased]
+## [1.3] - 2026-06-17
 
 ### Faza 1: MVP - Rdzeń nagrywania
 - Implementacja lokalnej bazy danych Room z encją `RecordingEntity`.
@@ -25,6 +25,12 @@ Wszystkie znaczące zmiany w tym projekcie będą udokumentowane w tym pliku.
 ### Faza 4: "Premium" Redesign (Dark Mode)
 - Wdrożenie zaawansowanego trybu nocnego (Deep Dark Mode / Glassmorphism) ze stylowymi, neonowymi i cyjanowymi akcentami.
 - Nieskończona animacja oscylacyjna (Infinite Transition) pulsująca w trakcie nagrywania audio.
+
+### Faza 5: Bezpieczeństwo i Wydajność (Poprawki po Audycie)
+- **Bezpieczeństwo**: Włączono R8/ProGuard (`isMinifyEnabled = true`), zabezpieczono bazę danych przed SQL injection i wyłączono logowanie ciała HTTP w buildach `release` (zapobiegając wyciekowi kluczy i transkrypcji w `logcat`).
+- **Stabilność**: Usunięto destrukturalną migrację (zapobiega utracie danych), zabezpieczono przepływ `isTranscribing` przed nieskończonym oczekiwaniem i dodano walidację wpisywanego klucza API (`sk-`).
+- **Pamięć i Wydajność**: Zlikwidowano memory leak wyciekających `CoroutineScope` w serwisie audio, poprawiono niezamykane deskryptory plików (przez użycie `.use {}`), i odblokowano UI jank z optymalizacją asynchronicznego wczytywania preferencji szyfrowanych i alokacji DateFormatterów na ekranie listy.
+- **Czystość**: Wyczyszczono osierocone klasy z szablonów (DataRepository, MainScreenViewModel) dla czystszego repozytorium.
 - Płynne, materialne przejścia pomiędzy ekranami.
 
 ### Faza 5 i 6: Trwałe Dane i Refaktor Architektury

@@ -23,6 +23,7 @@ class AudioRecorder @Inject constructor(
 ) {
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
+    private val recorderScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private var currentOutputFile: File? = null
     
@@ -54,44 +55,49 @@ class AudioRecorder @Inject constructor(
             BUFFER_SIZE
         )
 
+        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
+            audioRecord?.release()
+            audioRecord = null
+            _isRecordingFlow.value = false
+            return
+        }
+
         audioRecord?.startRecording()
         _isRecordingFlow.value = true
 
-        recordingJob = CoroutineScope(Dispatchers.IO + Job()).launch {
+        recordingJob = recorderScope.launch {
             writeAudioDataToFile(outputFile)
         }
     }
 
     private suspend fun writeAudioDataToFile(file: File) {
         val buffer = ByteArray(BUFFER_SIZE)
-        var os: FileOutputStream? = null
         var success = false
         try {
-            os = FileOutputStream(file)
-            // Rezerwujemy miejsce na nagłówek WAV (44 bajty)
-            writeWavHeader(os, 0, 0, SAMPLE_RATE, 1, 16)
+            FileOutputStream(file).use { os ->
+                // Rezerwujemy miejsce na nagłówek WAV (44 bajty)
+                writeWavHeader(os, 0, 0, SAMPLE_RATE, 1, 16)
 
-            var totalAudioLen: Long = 0
-            while (_isRecordingFlow.value && currentCoroutineContext().isActive) {
-                val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
-                if (read > 0) {
-                    os.write(buffer, 0, read)
-                    totalAudioLen += read
-                    
-                    // Obliczenie amplitudy do wizualizacji
-                    val maxAmplitude = calculateAmplitude(buffer, read)
-                    _amplitudeFlow.value = maxAmplitude
+                var totalAudioLen: Long = 0
+                while (_isRecordingFlow.value && currentCoroutineContext().isActive) {
+                    val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
+                    if (read > 0) {
+                        os.write(buffer, 0, read)
+                        totalAudioLen += read
+                        
+                        // Obliczenie amplitudy do wizualizacji
+                        val maxAmplitude = calculateAmplitude(buffer, read)
+                        _amplitudeFlow.value = maxAmplitude
+                    }
                 }
+                
+                // Poprawiamy nagłówek na koniec
+                updateWavHeader(file, totalAudioLen)
+                success = true
             }
-            
-            // Poprawiamy nagłówek na koniec
-            os.close()
-            updateWavHeader(file, totalAudioLen)
-            success = true
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
-            try { os?.close() } catch (e: Exception) {}
             if (!success) {
                 file.delete()
             }
@@ -186,17 +192,17 @@ class AudioRecorder @Inject constructor(
 
     private fun updateWavHeader(file: File, totalAudioLen: Long) {
         val totalDataLen = totalAudioLen + 36
-        val raf = RandomAccessFile(file, "rw")
-        raf.seek(4) // chunk size
-        raf.write((totalDataLen and 0xff).toInt())
-        raf.write((totalDataLen shr 8 and 0xff).toInt())
-        raf.write((totalDataLen shr 16 and 0xff).toInt())
-        raf.write((totalDataLen shr 24 and 0xff).toInt())
-        raf.seek(40) // data size
-        raf.write((totalAudioLen and 0xff).toInt())
-        raf.write((totalAudioLen shr 8 and 0xff).toInt())
-        raf.write((totalAudioLen shr 16 and 0xff).toInt())
-        raf.write((totalAudioLen shr 24 and 0xff).toInt())
-        raf.close()
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(4) // chunk size
+            raf.write((totalDataLen and 0xff).toInt())
+            raf.write((totalDataLen shr 8 and 0xff).toInt())
+            raf.write((totalDataLen shr 16 and 0xff).toInt())
+            raf.write((totalDataLen shr 24 and 0xff).toInt())
+            raf.seek(40) // data size
+            raf.write((totalAudioLen and 0xff).toInt())
+            raf.write((totalAudioLen shr 8 and 0xff).toInt())
+            raf.write((totalAudioLen shr 16 and 0xff).toInt())
+            raf.write((totalAudioLen shr 24 and 0xff).toInt())
+        }
     }
 }

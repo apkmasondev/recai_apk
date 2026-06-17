@@ -38,10 +38,13 @@ class MainActivity : FragmentActivity() {
                 ) {
                     var isAuthenticated by remember { mutableStateOf(false) }
                     var authAttempted by remember { mutableStateOf(false) }
-
-                    val requireBiometrics = settingsRepository.getRequireBiometrics()
+                    var isChecking by remember { mutableStateOf(true) }
 
                     LaunchedEffect(Unit) {
+                        val requireBiometrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            settingsRepository.getRequireBiometrics()
+                        }
+
                         if (requireBiometrics) {
                             val biometricManager = androidx.biometric.BiometricManager.from(this@MainActivity)
                             val canAuthenticate = biometricManager.canAuthenticate(
@@ -51,20 +54,26 @@ class MainActivity : FragmentActivity() {
                                 showBiometricPrompt { success ->
                                     isAuthenticated = success
                                     authAttempted = true
-                                    // Opcjonalnie: obsługa przypadku niepowodzenia i zablokowania aplikacji
+                                    isChecking = false
                                 }
                             } else {
                                 // Biometria wyłączona w systemie lub niedostępna - pomijamy blokadę
                                 isAuthenticated = true
                                 authAttempted = true
+                                isChecking = false
                             }
                         } else {
                             isAuthenticated = true
                             authAttempted = true
+                            isChecking = false
                         }
                     }
 
-                    if (isAuthenticated) {
+                    if (isChecking) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            androidx.compose.material3.CircularProgressIndicator()
+                        }
+                    } else if (isAuthenticated) {
                         com.example.recai.presentation.common.AppNavigation()
                     } else if (authAttempted) {
                         // Nie udało się zalogować odciskiem

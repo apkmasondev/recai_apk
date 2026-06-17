@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -137,7 +138,9 @@ fun RecordingItem(
     onSeek: (Long) -> Unit,
     onClick: () -> Unit
 ) {
-    val dateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault())
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    
     val dateString = dateFormat.format(Date(recording.createdAt))
     
     val durationSec = recording.durationMs / 1000
@@ -147,7 +150,7 @@ fun RecordingItem(
     val currentString = String.format(Locale.getDefault(), "%02d:%02d", currentSec / 60, currentSec % 60)
 
     val displayTitle = if (recording.title.startsWith("REC_") && recording.title.endsWith(".wav")) {
-        "Nagranie z ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(recording.createdAt))}"
+        "Nagranie z ${timeFormat.format(Date(recording.createdAt))}"
     } else {
         recording.title.ifBlank { "Nagranie ${recording.id}" }
     }

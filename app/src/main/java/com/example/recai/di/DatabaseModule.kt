@@ -46,7 +46,7 @@ object DatabaseModule {
             )
             
             defaultTags.forEach { (name, color) ->
-                db.execSQL("INSERT INTO `tags` (`name`, `colorHex`) VALUES ('$name', '$color')")
+                db.execSQL("INSERT INTO `tags` (`name`, `colorHex`) VALUES (?, ?)", arrayOf(name, color))
             }
         }
     }
@@ -59,7 +59,6 @@ object DatabaseModule {
             RecAIDatabase::class.java,
             RecAIDatabase.DATABASE_NAME
         ).addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-         .fallbackToDestructiveMigration()
          .build()
     }
 
