@@ -2,16 +2,16 @@
 <!--
    Reguly kopii zapasowej dla Androida 11 i starszych (android:fullBackupContent).
 
-   Zaszyfrowane preferencje sa celowo wykluczone: klucz glowny zyje w sprzetowym
-   Keystore i NIE jest przenoszony razem z backupem. Przywrocenie takiego pliku
-   na innym urzadzeniu dawaloby nieodszyfrowywalne dane i crash przy starcie.
+   Plik preferencji jest celowo wykluczony: klucz API jest w nim zaszyfrowany
+   kluczem z AndroidKeyStore, ktory NIE jest przenoszony razem z backupem.
+   Przywrocenie takiego pliku na innym urzadzeniu dawaloby nieodszyfrowywalny
+   szyfrogram - uzytkownik musialby i tak wpisac klucz od nowa.
 
    Nagrania audio i baza Room tez sa wykluczone - to prywatne dane glosowe,
    ktore nie powinny trafiac do chmury bez swiadomej zgody uzytkownika.
 -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
-    <exclude domain="sharedpref" path="settings_fallback.xml" />
+    <exclude domain="sharedpref" path="recai_settings.xml" />
     <exclude domain="database" path="recai_db" />
     <exclude domain="database" path="recai_db-shm" />
     <exclude domain="database" path="recai_db-wal" />

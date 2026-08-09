@@ -1,5 +1,6 @@
 package com.example.recai.presentation.library
 
+import android.content.ClipData
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,14 +50,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,8 @@ import com.example.recai.R
 import com.example.recai.presentation.common.parseTagColor
 import com.example.recai.presentation.common.splitTags
 import com.example.recai.presentation.common.tagColorFor
+import androidx.compose.ui.platform.ClipEntry
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +84,17 @@ fun DetailScreen(
     val dbTags by viewModel.availableTags.collectAsState()
 
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    // LocalClipboard zastapil LocalClipboardManager - nowe API jest suspend,
+    // bo na Androidzie 13+ zapis do schowka moze wymagac odpytania systemu.
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
+
+    fun copyToClipboard(label: String, text: String, toast: String) {
+        clipboardScope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text)))
+            Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var showEditDialog by remember { mutableStateOf(false) }
     var editTitleText by remember { mutableStateOf("") }
@@ -322,7 +335,7 @@ fun DetailScreen(
                         stringResource(R.string.detail_tab_transcript)
                     )
 
-                    TabRow(
+                    PrimaryTabRow(
                         selectedTabIndex = selectedTabIndex,
                         containerColor = MaterialTheme.colorScheme.background,
                         contentColor = MaterialTheme.colorScheme.primary,
@@ -353,12 +366,11 @@ fun DetailScreen(
                             emptyMessage = stringResource(R.string.detail_no_summary),
                             copyDescription = stringResource(R.string.detail_copy_summary),
                             onCopy = {
-                                clipboardManager.setText(AnnotatedString(summaryText.orEmpty()))
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.detail_copied_summary),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                copyToClipboard(
+                                    label = context.getString(R.string.detail_tab_summary),
+                                    text = summaryText.orEmpty(),
+                                    toast = context.getString(R.string.detail_copied_summary)
+                                )
                             }
                         )
                     } else {
@@ -369,12 +381,11 @@ fun DetailScreen(
                             emptyMessage = stringResource(R.string.detail_no_transcript),
                             copyDescription = stringResource(R.string.detail_copy_transcript),
                             onCopy = {
-                                clipboardManager.setText(AnnotatedString(resultText.orEmpty()))
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.detail_copied_transcript),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                copyToClipboard(
+                                    label = context.getString(R.string.detail_tab_transcript),
+                                    text = resultText.orEmpty(),
+                                    toast = context.getString(R.string.detail_copied_transcript)
+                                )
                             }
                         )
                     }

@@ -78,13 +78,6 @@
 -keep class dagger.hilt.android.internal.** { *; }
 
 # --------------------------------------------------------------------------
-# AndroidX Security (EncryptedSharedPreferences uzywa Tink przez refleksje)
-# --------------------------------------------------------------------------
--keep class com.google.crypto.tink.** { *; }
--dontwarn com.google.crypto.tink.**
--keep class androidx.security.crypto.** { *; }
-
-# --------------------------------------------------------------------------
 # Ekrany Compose aplikacji
 # --------------------------------------------------------------------------
 # Funkcje @Composable wolane wylacznie z lambd NavHost byly usuwane przez R8

@@ -8,13 +8,11 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
-        <exclude domain="sharedpref" path="settings_fallback.xml" />
+        <exclude domain="sharedpref" path="recai_settings.xml" />
         <exclude domain="database" path="recai_db" />
         <exclude domain="file" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
-        <exclude domain="sharedpref" path="settings_fallback.xml" />
+        <exclude domain="sharedpref" path="recai_settings.xml" />
     </device-transfer>
 </data-extraction-rules>

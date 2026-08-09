@@ -10,14 +10,12 @@ import com.example.recai.data.local.entity.RecordingEntity
 import com.example.recai.data.local.entity.TagEntity
 import com.example.recai.data.remote.OpenAiRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -53,7 +51,7 @@ class DetailViewModel @Inject constructor(
         // Chroni przed ponownym ladowaniem przy kazdej rekompozycji.
         if (loadedId == id) return
         loadedId = id
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             val rec = recordingDao.getRecordingById(id)
             _recording.value = rec
             _transcriptionResult.value = rec?.transcription
@@ -66,7 +64,7 @@ class DetailViewModel @Inject constructor(
         val trimmed = newTitle.trim()
         // Pusta nazwa dawala w bibliotece kafelek bez tytulu.
         if (trimmed.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             recordingDao.updateTitle(rec.id, trimmed)
             _recording.value = recordingDao.getRecordingById(rec.id)
         }
@@ -74,7 +72,7 @@ class DetailViewModel @Inject constructor(
 
     fun updateTags(newTags: String) {
         val rec = _recording.value ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             recordingDao.updateTags(rec.id, newTags)
             _recording.value = recordingDao.getRecordingById(rec.id)
         }
@@ -109,18 +107,14 @@ class DetailViewModel @Inject constructor(
                 // bazy dopiero razem z podsumowaniem, wiec blad drugiego zapytania
                 // kasowal wynik pierwszego - uzytkownik placil za Whisper dwa razy.
                 _transcriptionResult.value = transcription
-                withContext(Dispatchers.IO) {
-                    recordingDao.updateTranscription(rec.id, transcription)
-                }
+                recordingDao.updateTranscription(rec.id, transcription)
 
                 _transcriptionStatus.value = res.getString(R.string.status_summarizing)
                 openAiRepository.generateSummary(transcription)
                     .onSuccess { summary ->
                         _summaryResult.value = summary
                         _transcriptionStatus.value = null
-                        withContext(Dispatchers.IO) {
-                            recordingDao.updateSummary(rec.id, summary)
-                        }
+                        recordingDao.updateSummary(rec.id, summary)
                     }
                     .onFailure { error ->
                         _transcriptionStatus.value = res.getString(
@@ -129,7 +123,7 @@ class DetailViewModel @Inject constructor(
                         )
                     }
 
-                _recording.value = withContext(Dispatchers.IO) { recordingDao.getRecordingById(rec.id) }
+                _recording.value = recordingDao.getRecordingById(rec.id)
             } finally {
                 _isTranscribing.value = false
             }
@@ -151,7 +145,7 @@ class DetailViewModel @Inject constructor(
                     .onSuccess { summary ->
                         _summaryResult.value = summary
                         _transcriptionStatus.value = null
-                        withContext(Dispatchers.IO) { recordingDao.updateSummary(rec.id, summary) }
+                        recordingDao.updateSummary(rec.id, summary)
                     }
                     .onFailure { error ->
                         _transcriptionStatus.value = error.message ?: res.getString(R.string.error_unknown)

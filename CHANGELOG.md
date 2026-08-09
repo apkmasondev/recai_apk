@@ -2,6 +2,75 @@
 
 Wszystkie znaczące zmiany w tym projekcie będą udokumentowane w tym pliku.
 
+## [1.5] - 2026-08-09
+
+Domknięcie długu technologicznego zgłoszonego jako „znane ograniczenia" w 1.4.
+Aplikacja nie była jeszcze dystrybuowana (jedyne pliki w `releases/` były
+niesprawne), więc obie zaległości dało się usunąć u źródła zamiast je obchodzić.
+
+### Changed — szyfrowanie klucza API
+
+- Zastąpiono `androidx.security:security-crypto` (wersja `1.1.0-alpha06`,
+  biblioteka wycofywana przez Google) własną implementacją opartą wprost
+  o **AndroidKeyStore**: AES-256-GCM, losowy 96-bitowy IV na każdy zapis,
+  128-bitowy tag uwierzytelniający. Materiał klucza nigdy nie opuszcza
+  Keystore, a na wspieranym sprzęcie operacje wykonuje TEE.
+- Szyfrowany jest **wyłącznie klucz API**. Język, model AI i flaga biometrii
+  to zwykłe preferencje — ich szyfrowanie nic nie wnosiło, a wymuszało
+  trzymanie całego pliku w `EncryptedSharedPreferences`.
+- Uszkodzony lub nieodszyfrowywalny wpis (np. po unieważnieniu klucza Keystore)
+  jest teraz po prostu kasowany i zwracany jako `null`, zamiast rzucać wyjątkiem
+  przy każdym odczycie.
+- Gdy Keystore zawiedzie przy zapisie, klucz **nie jest** zapisywany otwartym
+  tekstem — wpis zostaje usunięty.
+- Plik preferencji zmienił nazwę z `secret_shared_prefs` na `recai_settings`;
+  reguły kopii zapasowej zaktualizowane.
+- Efekt uboczny: usunięcie tranzytywnej zależności Tink zmniejszyło APK
+  o **439 KB** (3 086 737 → 2 647 665 bajtów).
+
+### Changed — schemat bazy danych
+
+- **Zresetowano wersję Room z 6 do 1.** Migracje istniały dopiero od wersji 3
+  w górę, więc aktualizacja z 1 lub 2 kończyła się `IllegalStateException`
+  i awarią przy starcie. Zamiast dopisywać migracje do schematu, którego nikt
+  nie używa, historia została zwinięta do czystego stanu początkowego.
+- Domyślna paleta 11 tagów była wstawiana w migracji 5→6, więc **czysta
+  instalacja dostawała pustą tabelę tagów**, mimo że interfejs zakładał
+  istnienie predefiniowanych kategorii. Teraz wstawia je `RoomDatabase.Callback`
+  przy tworzeniu bazy.
+- Włączono eksport schematu do `app/schemas` — każda kolejna zmiana wymaga już
+  prawdziwej migracji.
+- `fallbackToDestructiveMigration(dropAllTables = true)` zabezpiecza urządzenia
+  deweloperskie ze starym schematem.
+
+### Changed — warstwa dostępu do danych
+
+- Wszystkie metody DAO poza zwracającymi `Flow` są teraz `suspend`. Wcześniej
+  były zwykłymi funkcjami blokującymi — Room rzuca wtedy `IllegalStateException`
+  przy wywołaniu z wątku głównego, a poprawność zależała od tego, czy każde
+  miejsce wywołania pamiętało o `withContext(Dispatchers.IO)`. Room wykonuje
+  wersje `suspend` na własnym executorze zapytań, więc zbędne opakowania
+  zostały usunięte z ViewModeli.
+
+### Changed — zależności
+
+- Room `2.6.1` → `2.8.4`. Wersja 2.6.1 nie współpracuje z KSP2 na Kotlinie 2.0 —
+  `suspend` zwracające `Unit` wywracały procesor adnotacji błędem
+  `IllegalStateException: unexpected jvm signature V`.
+- Media3 (ExoPlayer) `1.5.1` → `1.11.0` — sześć wersji minor zaległości.
+- Navigation Compose `2.8.5` → `2.9.8`.
+- Usunięto `androidx.security:security-crypto`.
+- Zastąpiono przestarzałe API: `TabRow` → `PrimaryTabRow`,
+  `LocalClipboardManager` → `LocalClipboard`, jawny cel adnotacji
+  `@param:ApplicationContext`.
+- **Build kompiluje się bez żadnego ostrzeżenia z kodu projektu.**
+
+### Nie zaktualizowano (wymaga osobnej decyzji)
+
+`androidx.core` 1.19.0, `androidx.lifecycle` 2.11.0 i `androidx.hilt` 1.4.0
+wymagają `compileSdk 37` oraz AGP 9.1.0+. To zmiana platformy budowania,
+nie biblioteki — zostawiona jako świadoma decyzja na osobno.
+
 ## [1.4] - 2026-08-09
 
 Wydanie w całości poświęcone audytowi kodu. Nie dodano nowych funkcji — naprawiono

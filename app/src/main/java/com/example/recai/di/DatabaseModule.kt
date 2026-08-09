@@ -2,8 +2,11 @@ package com.example.recai.di
 
 import android.app.Application
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.recai.data.local.RecAIDatabase
 import com.example.recai.data.local.dao.RecordingDao
+import com.example.recai.data.local.dao.TagDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,42 +17,27 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
-    val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
-        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE recordings ADD COLUMN transcription TEXT")
-            db.execSQL("ALTER TABLE recordings ADD COLUMN summary TEXT")
-        }
-    }
-
-    val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
-        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE recordings ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
-        }
-    }
-
-    val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
-        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-            db.execSQL("CREATE TABLE IF NOT EXISTS `tags` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `colorHex` TEXT NOT NULL)")
-            
-            val defaultTags = listOf(
-                "Praca" to "#FFE57373",
-                "Dom" to "#FF81C784",
-                "Zakupy" to "#FF64B5F6",
-                "Zdrowie" to "#FFFFB74D",
-                "Spotkanie" to "#FFBA68C8",
-                "Wykład" to "#FF4DB6AC",
-                "Notatka" to "#FFFFD54F",
-                "Zadanie" to "#FFF06292",
-                "Inspiracja" to "#FFAED581",
-                "Rozmowa" to "#FF4DD0E1",
-                "Inne" to "#FF90A4AE"
-            )
-            
-            defaultTags.forEach { (name, color) ->
-                db.execSQL("INSERT INTO `tags` (`name`, `colorHex`) VALUES (?, ?)", arrayOf(name, color))
-            }
-        }
-    }
+    /**
+     * Domyslna paleta tagow zakladana przy tworzeniu bazy.
+     *
+     * Wczesniej te wpisy byly wstawiane w migracji 5->6, czyli uzytkownik
+     * dostawal je wylacznie przy aktualizacji z konkretnej starszej wersji.
+     * Przy czystej instalacji tabela tags byla pusta, mimo ze interfejs
+     * zakladal istnienie predefiniowanych kategorii.
+     */
+    private val DEFAULT_TAGS = listOf(
+        "Praca" to "#FFE57373",
+        "Dom" to "#FF81C784",
+        "Zakupy" to "#FF64B5F6",
+        "Zdrowie" to "#FFFFB74D",
+        "Spotkanie" to "#FFBA68C8",
+        "Wykład" to "#FF4DB6AC",
+        "Notatka" to "#FFFFD54F",
+        "Zadanie" to "#FFF06292",
+        "Inspiracja" to "#FFAED581",
+        "Rozmowa" to "#FF4DD0E1",
+        "Inne" to "#FF90A4AE"
+    )
 
     @Provides
     @Singleton
@@ -58,19 +46,36 @@ object DatabaseModule {
             app,
             RecAIDatabase::class.java,
             RecAIDatabase.DATABASE_NAME
-        ).addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-         .build()
+        )
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    super.onCreate(db)
+                    DEFAULT_TAGS.forEach { (name, color) ->
+                        db.execSQL(
+                            "INSERT INTO `tags` (`name`, `colorHex`) VALUES (?, ?)",
+                            arrayOf(name, color)
+                        )
+                    }
+                }
+            })
+            // Zabezpieczenie dla urzadzen deweloperskich, na ktorych zostala
+            // baza w starym schemacie (wersja 6). Aplikacja nie byla wydana,
+            // wiec nie ma danych uzytkownikow do ocalenia. Kazda przyszla
+            // zmiana schematu wymaga juz prawdziwej migracji.
+            //
+            // dropAllTables = true: przy niezgodnosci schematu kasujemy takze
+            // tabele spoza obecnej definicji, zeby nie zostawiac sierot
+            // po starych wersjach.
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+            .build()
     }
 
     @Provides
     @Singleton
-    fun provideRecordingDao(db: RecAIDatabase): RecordingDao {
-        return db.recordingDao()
-    }
+    fun provideRecordingDao(db: RecAIDatabase): RecordingDao = db.recordingDao()
 
     @Provides
     @Singleton
-    fun provideTagDao(db: RecAIDatabase): com.example.recai.data.local.dao.TagDao {
-        return db.tagDao()
-    }
+    fun provideTagDao(db: RecAIDatabase): TagDao = db.tagDao()
 }
