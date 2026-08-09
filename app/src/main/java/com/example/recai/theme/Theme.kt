@@ -1,49 +1,49 @@
 package com.example.recai.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
     primary = NeonAccent,
-    secondary = NeonAccentVariant,
-    tertiary = NeonAccent,
-    background = DarkBackground,
-    surface = CardBackground,
     onPrimary = DarkBackground,
+    primaryContainer = NeonAccentVariant,
+    onPrimaryContainer = DarkBackground,
+    secondary = NeonAccentVariant,
     onSecondary = DarkBackground,
+    tertiary = NeonAccent,
     onTertiary = DarkBackground,
+    background = DarkBackground,
     onBackground = TextPrimary,
+    surface = CardBackground,
     onSurface = TextPrimary,
-    error = ErrorColor
+    // Wczesniej surfaceVariant/onSurfaceVariant zostawaly domyslne (fioletowawe
+    // z palety Material), przez co nieaktywne FilterChipy i obramowania pol
+    // tekstowych odstawaly od motywu i mialy slaby kontrast.
+    surfaceVariant = CardBackgroundElevated,
+    onSurfaceVariant = TextSecondary,
+    surfaceContainerHighest = CardBackgroundElevated,
+    outline = TextTertiary,
+    outlineVariant = CardBackgroundElevated,
+    error = ErrorColor,
+    onError = DarkBackground,
+    scrim = DarkBackground
 )
 
 @Composable
 fun RecAITheme(
-    darkTheme: Boolean = true, // Force dark theme for premium feel
-    dynamicColor: Boolean = false, // Disable dynamic colors to keep neon design
     content: @Composable () -> Unit
 ) {
-    val colorScheme = DarkColorScheme
-
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.background.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-        }
-    }
-
+    // Aplikacja celowo dziala tylko w ciemnym motywie "Premium Cyberpunk Neon",
+    // dlatego nie ma tu przelacznika ani dynamicznych kolorow.
+    //
+    // Usunieto SideEffect ustawiajacy window.statusBarColor: to API jest
+    // deprecated i nie dziala od Androida 15, a rzutowanie
+    // (view.context as Activity) wywalalo sie w podgladzie i w kontekstach
+    // opakowanych. Kolory paskow systemowych sa ustawione w themes.xml,
+    // a tryb edge-to-edge wlacza MainActivity.
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = DarkColorScheme,
         typography = Typography,
         content = content
     )

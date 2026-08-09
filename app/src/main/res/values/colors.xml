@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kolory motywu wspoldzielone miedzy zasobami XML a Compose (theme/Color.kt). -->
+<resources>
+    <color name="brand_background">#FF0B0C10</color>
+    <color name="brand_surface">#FF1F2833</color>
+    <color name="brand_accent">#FF66FCF1</color>
+</resources>
