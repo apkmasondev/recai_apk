@@ -38,7 +38,7 @@ class AudioRecorder @Inject constructor() {
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         private const val BITS_PER_SAMPLE = 16
         private const val CHANNELS = 1
-        private const val WAV_HEADER_SIZE = 44
+        private val WAV_HEADER_SIZE = WavHeader.SIZE_BYTES
         private const val STOP_TIMEOUT_MS = 2000L
 
         /** Bajtow na sekunde surowego PCM - do przeliczenia dlugosci nagrania. */
@@ -216,42 +216,10 @@ class AudioRecorder @Inject constructor() {
     }
 
     /**
-     * Zapisuje kompletny naglowek WAV (RIFF/fmt /data) na poczatku gotowego pliku.
+     * Zapisuje kompletny naglowek WAV na poczatku gotowego pliku.
      */
     private fun writeWavHeader(file: File, totalAudioLen: Long) {
-        val totalDataLen = totalAudioLen + WAV_HEADER_SIZE - 8
-        val byteRate = SAMPLE_RATE * CHANNELS * BITS_PER_SAMPLE / 8
-        val blockAlign = CHANNELS * BITS_PER_SAMPLE / 8
-
-        val header = ByteArray(WAV_HEADER_SIZE)
-        fun putAscii(offset: Int, value: String) {
-            value.forEachIndexed { index, c -> header[offset + index] = c.code.toByte() }
-        }
-        fun putInt(offset: Int, value: Long) {
-            header[offset] = (value and 0xff).toByte()
-            header[offset + 1] = (value shr 8 and 0xff).toByte()
-            header[offset + 2] = (value shr 16 and 0xff).toByte()
-            header[offset + 3] = (value shr 24 and 0xff).toByte()
-        }
-        fun putShort(offset: Int, value: Int) {
-            header[offset] = (value and 0xff).toByte()
-            header[offset + 1] = (value shr 8 and 0xff).toByte()
-        }
-
-        putAscii(0, "RIFF")
-        putInt(4, totalDataLen)
-        putAscii(8, "WAVE")
-        putAscii(12, "fmt ")
-        putInt(16, 16L)                     // rozmiar sekcji fmt
-        putShort(20, 1)                     // format PCM
-        putShort(22, CHANNELS)
-        putInt(24, SAMPLE_RATE.toLong())
-        putInt(28, byteRate.toLong())
-        putShort(32, blockAlign)
-        putShort(34, BITS_PER_SAMPLE)
-        putAscii(36, "data")
-        putInt(40, totalAudioLen)
-
+        val header = WavHeader.build(totalAudioLen, SAMPLE_RATE, CHANNELS, BITS_PER_SAMPLE)
         RandomAccessFile(file, "rw").use { raf ->
             raf.seek(0)
             raf.write(header)

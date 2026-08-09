@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.recai.data.local.dao.TagDao
 import com.example.recai.data.local.entity.RecordingEntity
+import com.example.recai.data.local.entity.TagEntity
 import com.example.recai.domain.usecase.DeleteRecordingUseCase
 import com.example.recai.domain.usecase.GetAllRecordingsUseCase
+import com.example.recai.presentation.common.splitTags
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -17,26 +20,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-import kotlinx.coroutines.flow.combine
-
-import com.example.recai.data.local.dao.TagDao
-import com.example.recai.data.local.entity.TagEntity
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     getAllRecordingsUseCase: GetAllRecordingsUseCase,
     private val deleteRecordingUseCase: DeleteRecordingUseCase,
-    private val tagDao: TagDao,
+    tagDao: TagDao,
     @ApplicationContext context: Context
 ) : ViewModel() {
 
     val availableTags: StateFlow<List<TagEntity>> = tagDao.getAllTags()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** null = brak filtra (wszystkie nagrania). */
     private val _selectedTagFilter = MutableStateFlow<String?>(null)
     val selectedTagFilter: StateFlow<String?> = _selectedTagFilter.asStateFlow()
 
@@ -44,10 +44,12 @@ class LibraryViewModel @Inject constructor(
         getAllRecordingsUseCase(),
         _selectedTagFilter
     ) { allRecordings, filterTag ->
-        if (filterTag == null || filterTag == "Wszystkie") {
+        // Wczesniej filtr porownywal sie z zaszytym napisem "Wszystkie", co
+        // psulo sie przy tagu o takiej samej nazwie. Teraz brak filtra to null.
+        if (filterTag == null) {
             allRecordings
         } else {
-            allRecordings.filter { it.tags.split(",").map { t -> t.trim() }.contains(filterTag) }
+            allRecordings.filter { filterTag in splitTags(it.tags) }
         }
     }.stateIn(
         scope = viewModelScope,
@@ -59,7 +61,10 @@ class LibraryViewModel @Inject constructor(
         _selectedTagFilter.value = tag
     }
 
-    private val player = ExoPlayer.Builder(context).build()
+    private val player = ExoPlayer.Builder(context).build().apply {
+        // Odtwarzanie przerywa sie po odlaczeniu sluchawek zamiast lecec z glosnika.
+        setHandleAudioBecomingNoisy(true)
+    }
 
     private val _currentlyPlayingId = MutableStateFlow<Long?>(null)
     val currentlyPlayingId: StateFlow<Long?> = _currentlyPlayingId.asStateFlow()
@@ -72,56 +77,63 @@ class LibraryViewModel @Inject constructor(
 
     private var progressJob: Job? = null
 
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    _isPlaying.value = false
-                    _currentPosition.value = 0L
-                    stopProgressTracking()
-                }
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) {
+                _isPlaying.value = false
+                _currentPosition.value = 0L
+                stopProgressTracking()
             }
+        }
 
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _isPlaying.value = isPlaying
-                if (isPlaying) {
-                    startProgressTracking()
-                } else {
-                    stopProgressTracking()
-                }
-            }
-        })
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _isPlaying.value = isPlaying
+            if (isPlaying) startProgressTracking() else stopProgressTracking()
+        }
+    }
+
+    init {
+        player.addListener(playerListener)
     }
 
     fun playRecording(recording: RecordingEntity) {
-        // Jeśli kliknięto w ten sam utwór
         if (_currentlyPlayingId.value == recording.id) {
-            if (player.isPlaying) {
-                player.pause()
-            } else {
-                player.play()
-            }
+            if (player.isPlaying) player.pause() else player.play()
             return
         }
 
-        // Jeśli kliknięto w inny utwór
+        // Przelaczenie na inny plik resetuje pozycje - wczesniej suwak
+        // krotko pokazywal pozycje poprzedniego nagrania.
+        _currentPosition.value = 0L
         _currentlyPlayingId.value = recording.id
-        val mediaItem = MediaItem.fromUri(recording.filePath)
-        player.setMediaItem(mediaItem)
+        player.setMediaItem(MediaItem.fromUri(recording.filePath))
         player.prepare()
         player.play()
     }
 
-    fun seekTo(positionMs: Long) {
+    /**
+     * Przewija odtwarzanie. Ignoruje zadania dotyczace nagrania, ktore nie jest
+     * aktualnie zaladowane - wczesniej suwak dowolnego kafelka na liscie
+     * przewijal aktualnie grajacy, inny utwor.
+     */
+    fun seekTo(recordingId: Long, positionMs: Long) {
+        if (_currentlyPlayingId.value != recordingId) return
         player.seekTo(positionMs)
         _currentPosition.value = positionMs
+    }
+
+    /** Wstrzymuje odtwarzanie, gdy ekran przechodzi w tlo. */
+    fun pausePlayback() {
+        if (player.isPlaying) player.pause()
     }
 
     fun deleteRecording(recording: RecordingEntity) {
         viewModelScope.launch {
             if (_currentlyPlayingId.value == recording.id) {
                 player.stop()
+                player.clearMediaItems()
                 _currentlyPlayingId.value = null
+                _currentPosition.value = 0L
             }
             deleteRecordingUseCase(recording)
         }
@@ -132,7 +144,7 @@ class LibraryViewModel @Inject constructor(
         progressJob = viewModelScope.launch {
             while (true) {
                 _currentPosition.value = player.currentPosition
-                delay(100) // Odświeżaj co 100ms
+                delay(PROGRESS_INTERVAL_MS)
             }
         }
     }
@@ -144,6 +156,12 @@ class LibraryViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        stopProgressTracking()
+        player.removeListener(playerListener)
         player.release()
+    }
+
+    private companion object {
+        const val PROGRESS_INTERVAL_MS = 100L
     }
 }

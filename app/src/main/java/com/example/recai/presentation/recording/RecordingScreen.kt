@@ -1,23 +1,66 @@
 package com.example.recai.presentation.recording
 
-import androidx.compose.animation.core.*
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import java.util.*
+import com.example.recai.R
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,64 +71,94 @@ fun RecordingScreen(
     val isRecording by viewModel.isRecording.collectAsState()
     val recordingDuration by viewModel.recordingDurationSeconds.collectAsState()
 
-    val pulseScale: Float
-    val pulseAlpha: Float
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showRationale by remember { mutableStateOf(false) }
 
-    if (isRecording) {
-        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-        val scale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulseScale"
-        )
-        val alpha by infiniteTransition.animateFloat(
-            initialValue = 0.5f,
-            targetValue = 0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "pulseAlpha"
-        )
-        pulseScale = scale
-        pulseAlpha = alpha
-    } else {
-        pulseScale = 1f
-        pulseAlpha = 0f
-    }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val audioGranted = permissions[android.Manifest.permission.RECORD_AUDIO] == true
-        val notificationGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            permissions[android.Manifest.permission.POST_NOTIFICATIONS] == true
-        } else true
-
-        if (audioGranted && notificationGranted) {
+        val audioGranted = permissions[Manifest.permission.RECORD_AUDIO] == true
+        if (audioGranted) {
+            // POST_NOTIFICATIONS nie jest wymagane do dzialania uslugi
+            // pierwszoplanowej. Poprzednio jego odmowa calkowicie blokowala
+            // nagrywanie - teraz tylko informujemy o braku powiadomienia.
+            val notificationsGranted =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    permissions[Manifest.permission.POST_NOTIFICATIONS] == true
+            if (!notificationsGranted) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.permission_notifications_denied)
+                    )
+                }
+            }
             viewModel.toggleRecording()
         } else {
-            android.widget.Toast.makeText(context, "Brak wymaganych uprawnień", android.widget.Toast.LENGTH_SHORT).show()
+            showRationale = true
         }
+    }
+
+    fun requestAndRecord() {
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms += Manifest.permission.POST_NOTIFICATIONS
+        }
+        permissionLauncher.launch(perms.toTypedArray())
+    }
+
+    if (showRationale) {
+        AlertDialog(
+            onDismissRequest = { showRationale = false },
+            title = { Text(stringResource(R.string.permission_rationale_title)) },
+            text = { Text(stringResource(R.string.permission_rationale_text)) },
+            confirmButton = {
+                // Po trwalej odmowie systemowy dialog juz sie nie pokaze -
+                // jedyna droga to ustawienia aplikacji.
+                TextButton(onClick = {
+                    showRationale = false
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                    )
+                }) { Text(stringResource(R.string.permission_open_settings)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRationale = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("RecAI", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                title = {
+                    Text(
+                        stringResource(R.string.app_name),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
                 actions = {
                     IconButton(onClick = onNavigateToLibrary) {
-                        Icon(Icons.Default.List, contentDescription = "Biblioteka", tint = MaterialTheme.colorScheme.onBackground)
+                        Icon(
+                            Icons.AutoMirrored.Filled.List,
+                            contentDescription = stringResource(R.string.recording_library),
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(
@@ -95,76 +168,116 @@ fun RecordingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val formattedTime = String.format(Locale.getDefault(), "%02d:%02d", recordingDuration / 60, recordingDuration % 60)
+            val formattedTime = String.format(
+                Locale.getDefault(),
+                "%02d:%02d",
+                recordingDuration / 60,
+                recordingDuration % 60
+            )
             Text(
                 text = formattedTime,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontWeight = FontWeight.Light,
-                    color = if (isRecording) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
-                )
+                style = MaterialTheme.typography.displayLarge,
+                color = if (isRecording) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
+                // Czytnik ekranu ogłasza uplywajacy czas zamiast literowac "00:07".
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = "$recordingDuration s"
+                }
             )
             Spacer(modifier = Modifier.height(64.dp))
-            
+
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(200.dp)
+                modifier = Modifier.size(220.dp)
             ) {
                 if (isRecording) {
-                    Box(
-                        modifier = Modifier
-                            .size(100.dp)
-                            .scale(pulseScale)
-                            .background(
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha),
-                                shape = CircleShape
-                            )
-                    )
+                    PulsingHalo()
                 }
 
+                val buttonLabel = stringResource(
+                    if (isRecording) R.string.recording_stop else R.string.recording_start
+                )
                 IconButton(
                     onClick = {
-                        if (isRecording) {
-                            viewModel.toggleRecording()
-                        } else {
-                            val perms = mutableListOf(android.Manifest.permission.RECORD_AUDIO)
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                perms.add(android.Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            permissionLauncher.launch(perms.toTypedArray())
-                        }
+                        if (isRecording) viewModel.toggleRecording() else requestAndRecord()
                     },
                     modifier = Modifier
-                        .size(100.dp)
+                        .size(104.dp) // >= 48dp minimalnego celu dotyku
                         .background(
-                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surface,
+                            color = if (isRecording) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
                             shape = CircleShape
                         )
+                        .semantics { contentDescription = buttonLabel }
                 ) {
-                    // Use standard icons for Rec and Stop
                     if (isRecording) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Zatrzymaj nagrywanie",
+                            imageVector = Icons.Rounded.Stop,
+                            // Opis jest na przycisku - ikona nie duplikuje go.
+                            contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(48.dp)
                         )
                     } else {
-                        // We use a custom shape for Record icon (red circle usually), but let's use a nice PlayArrow rotated or simply a circle inside
+                        // Czerwona kropka nagrywania nie ma odpowiednika w zestawie
+                        // ikon Material, dlatego rysujemy ja recznie.
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(36.dp)
                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
                         )
                     }
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(32.dp))
             Text(
-                text = if (isRecording) "Nagrywanie w toku..." else "Dotknij, aby nagrać",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                text = stringResource(
+                    if (isRecording) R.string.recording_in_progress else R.string.recording_hint
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge
             )
         }
     }
+}
+
+/** Pulsujaca aureola wokol przycisku nagrywania. */
+@Composable
+private fun PulsingHalo() {
+    val transition = rememberInfiniteTransition(label = "pulse")
+    val scale by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseScale"
+    )
+    val alpha by transition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .size(104.dp)
+            .scale(scale)
+            .background(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                shape = CircleShape
+            )
+    )
 }

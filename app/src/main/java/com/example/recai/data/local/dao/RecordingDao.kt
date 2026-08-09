@@ -49,4 +49,8 @@ interface RecordingDao {
 
     @Query("UPDATE recordings SET tags = :tags WHERE id = :id")
     fun updateTags(id: Long, tags: String)
+
+    /** Nagrania majace przypisany jakikolwiek tag - uzywane przy zmianie nazwy tagu. */
+    @Query("SELECT * FROM recordings WHERE tags != ''")
+    fun getRecordingsWithTags(): List<RecordingEntity>
 }
