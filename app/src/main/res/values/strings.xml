@@ -1,3 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RecAI</string>
+
+    <!-- Powiadomienie uslugi nagrywania -->
+    <string name="notification_channel_recording">Nagrywanie w tle</string>
+    <string name="notification_recording_title">RecAI: Trwa nagrywanie…</string>
+    <string name="notification_recording_text">Aplikacja rejestruje dźwięk z mikrofonu.</string>
+    <string name="action_stop">Zatrzymaj</string>
+
+    <!-- Bledy nagrywania -->
+    <string name="recording_error_focus">Mikrofon jest zajęty przez inną aplikację.</string>
+    <string name="recording_error_mic">Nie udało się uruchomić mikrofonu.</string>
+
+    <!-- Ekran nagrywania -->
+    <string name="recording_start">Rozpocznij nagrywanie</string>
+    <string name="recording_stop">Zatrzymaj nagrywanie</string>
+    <string name="recording_in_progress">Nagrywanie w toku…</string>
+    <string name="recording_hint">Dotknij, aby nagrać</string>
+    <string name="recording_library">Biblioteka nagrań</string>
+    <string name="permission_audio_required">Bez dostępu do mikrofonu nagrywanie jest niemożliwe.</string>
+    <string name="permission_notifications_denied">Nagrywanie działa, ale bez powiadomienia w pasku stanu.</string>
+    <string name="permission_open_settings">Ustawienia</string>
+    <string name="permission_rationale_title">Potrzebny dostęp do mikrofonu</string>
+    <string name="permission_rationale_text">RecAI nagrywa dźwięk lokalnie na Twoim urządzeniu. Bez uprawnienia do mikrofonu aplikacja nie może działać.</string>
+
+    <!-- Biometria -->
+    <string name="biometric_title">Odblokuj RecAI</string>
+    <string name="biometric_subtitle">Potwierdź tożsamość, aby uzyskać dostęp do nagrań</string>
+    <string name="biometric_cancel">Anuluj</string>
+    <string name="biometric_locked">Dostęp zablokowany. Wymagane uwierzytelnienie.</string>
+    <string name="biometric_retry">Spróbuj ponownie</string>
+    <string name="biometric_failed_attempt">Nie rozpoznano — spróbuj jeszcze raz.</string>
+
+    <!-- Biblioteka -->
+    <string name="library_title">Moje nagrania</string>
+    <string name="library_empty">Brak nagrań.</string>
+    <string name="library_filter_all">Wszystkie</string>
+    <string name="action_back">Wstecz</string>
+    <string name="action_settings">Ustawienia</string>
+    <string name="action_delete">Usuń</string>
+    <string name="action_cancel">Anuluj</string>
+    <string name="action_play">Odtwórz</string>
+    <string name="action_pause">Wstrzymaj</string>
+    <string name="action_open_note">Otwórz notatkę</string>
+    <string name="delete_dialog_title">Usunąć nagranie?</string>
+    <string name="delete_dialog_text">Nagranie „%1$s” oraz jego transkrypcja i podsumowanie zostaną trwale usunięte. Tej operacji nie można cofnąć.</string>
+    <string name="recording_untitled">Nagranie z %1$s</string>
+    <string name="playback_progress">Postęp odtwarzania</string>
+
+    <!-- Szczegoly nagrania -->
+    <string name="detail_title">Szczegóły nagrania</string>
+    <string name="detail_generate">Generuj transkrypcję (OpenAI)</string>
+    <string name="detail_generate_hint">Wymaga klucza API wprowadzonego w Ustawieniach. Plik zostaje wysłany bezpośrednio do OpenAI przez połączenie TLS.</string>
+    <string name="detail_summary_header">Analiza i podsumowanie</string>
+    <string name="detail_transcript_header">Pełna transkrypcja</string>
+    <string name="detail_tab_summary">Podsumowanie</string>
+    <string name="detail_tab_transcript">Transkrypcja</string>
+    <string name="detail_no_summary">Brak podsumowania. Użyj przycisku generowania powyżej.</string>
+    <string name="detail_no_transcript">Brak transkrypcji.</string>
+    <string name="detail_processing">Przetwarzanie…</string>
+    <string name="detail_share">Udostępnij</string>
+    <string name="detail_share_chooser">Udostępnij notatkę</string>
+    <string name="detail_copy_summary">Kopiuj podsumowanie</string>
+    <string name="detail_copy_transcript">Kopiuj transkrypcję</string>
+    <string name="detail_copied_summary">Skopiowano podsumowanie</string>
+    <string name="detail_copied_transcript">Skopiowano transkrypcję</string>
+    <string name="detail_rename">Zmień nazwę</string>
+    <string name="detail_rename_title">Zmień nazwę nagrania</string>
+    <string name="detail_rename_label">Nowa nazwa</string>
+    <string name="detail_add_tag">Dodaj tag</string>
+    <string name="detail_add_tag_button">+ Dodaj</string>
+    <string name="detail_remove_tag">Usuń tag %1$s</string>
+    <string name="action_save">Zapisz</string>
+    <string name="action_close">Zamknij</string>
+
+    <!-- Ustawienia -->
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_openai_account">Konto OpenAI</string>
+    <string name="settings_api_key_label">Klucz API (sk-…)</string>
+    <string name="settings_api_key_saved">✓ Zapisano</string>
+    <string name="settings_api_key_invalid">Klucz musi zaczynać się od „sk-”.</string>
+    <string name="settings_api_key_removed">Klucz został usunięty.</string>
+    <string name="settings_api_key_note">Klucz jest szyfrowany algorytmem AES-256-GCM i chroniony kluczem z systemowego Keystore.</string>
+    <string name="settings_api_key_show">Pokaż klucz</string>
+    <string name="settings_api_key_hide">Ukryj klucz</string>
+    <string name="settings_remove">Usuń</string>
+    <string name="settings_transcription">Transkrypcja i podsumowania</string>
+    <string name="settings_language">Język wejściowy dyktafonu</string>
+    <string name="settings_language_pl">Polski</string>
+    <string name="settings_language_en">Angielski</string>
+    <string name="settings_model">Model AI (podsumowania)</string>
+    <string name="settings_model_35">GPT-3.5 Turbo</string>
+    <string name="settings_model_35_desc">Szybki i tani</string>
+    <string name="settings_model_4o">GPT-4o</string>
+    <string name="settings_model_4o_desc">Najwyższa jakość, ale droższy</string>
+    <string name="settings_biometrics">Blokada biometryczna</string>
+    <string name="settings_biometrics_desc">Wymagaj uwierzytelnienia przy starcie</string>
+    <string name="settings_biometrics_unavailable">Na tym urządzeniu nie skonfigurowano biometrii ani blokady ekranu.</string>
+    <string name="settings_tags">Zarządzanie tagami</string>
+    <string name="settings_tags_edit">Edytuj</string>
+    <string name="settings_version">RecAI Pro v%1$s</string>
+
+    <!-- Tagi -->
+    <string name="tags_title">Zarządzanie tagami</string>
+    <string name="tags_add">Dodaj tag</string>
+    <string name="tags_add_title">Dodaj nowy tag</string>
+    <string name="tags_edit_title">Edytuj tag</string>
+    <string name="tags_name_label">Nazwa tagu</string>
+    <string name="tags_pick_color">Wybierz kolor</string>
+    <string name="tags_color_selected">Kolor wybrany</string>
+    <string name="tags_delete">Usuń tag %1$s</string>
+    <string name="tags_delete_dialog_title">Usunąć tag?</string>
+    <string name="tags_delete_dialog_text">Tag „%1$s” zniknie z listy. Nagrania, które go używają, zachowają etykietę, ale straci ona kolor.</string>
+    <string name="tags_duplicate">Tag o tej nazwie już istnieje.</string>
+
+    <!-- Bledy API -->
+    <string name="error_no_api_key">Brak klucza API w ustawieniach.</string>
+    <string name="error_invalid_api_key">Klucz API został odrzucony przez OpenAI (401). Sprawdź go w ustawieniach.</string>
+    <string name="error_rate_limit">Przekroczono limit zapytań lub budżet konta OpenAI (429).</string>
+    <string name="error_file_too_large">Nagranie jest za długie dla Whisper API (limit 25 MB, ok. 13 minut).</string>
+    <string name="error_network">Brak połączenia z serwerem OpenAI. Sprawdź internet.</string>
+    <string name="error_timeout">Przekroczono czas oczekiwania na odpowiedź OpenAI.</string>
+    <string name="error_server">Serwer OpenAI zwrócił błąd (%1$d). Spróbuj ponownie później.</string>
+    <string name="error_unknown">Wystąpił nieoczekiwany błąd.</string>
+    <string name="error_file_missing">Plik nagrania nie istnieje.</string>
+    <string name="status_connecting">Łączenie z serwerami OpenAI…</string>
+    <string name="status_summarizing">Generowanie podsumowania…</string>
+    <string name="status_transcript_saved">Transkrypcja zapisana, ale podsumowanie się nie powiodło: %1$s</string>
 </resources>
