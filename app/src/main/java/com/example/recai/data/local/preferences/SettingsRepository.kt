@@ -2,98 +2,78 @@ package com.example.recai.data.local.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Ustawienia aplikacji.
+ *
+ * Klucz API jest jedyna wartoscia wrazliwa i tylko on jest szyfrowany
+ * ([CryptoManager], AES-256-GCM na kluczu z AndroidKeyStore). Jezyk, model AI
+ * i flaga biometrii to zwykle preferencje - szyfrowanie ich nic nie wnosilo,
+ * a wymuszalo trzymanie calego pliku w EncryptedSharedPreferences.
+ *
+ * Poprzednia implementacja opierala sie na androidx.security:security-crypto
+ * w wersji 1.1.0-alpha06 - bibliotece wycofywanej przez Google, ktora przy
+ * uszkodzeniu pliku rzucala wyjatkiem przy kazdym odczycie. Teraz uszkodzony
+ * szyfrogram po prostu zwraca null i jest kasowany.
+ */
 @Singleton
 class SettingsRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext context: Context,
+    private val cryptoManager: CryptoManager
 ) {
-    /**
-     * Inicjalizacja jest leniwa, bo utworzenie MasterKey siega do sprzetowego
-     * Keystore i potrafi zajac kilkadziesiat ms. Wczesniej dzialo sie to
-     * w konstruktorze @Singleton, czyli na watku glownym przy pierwszym
-     * wstrzyknieciu zaleznosci.
-     */
-    private val sharedPreferences: SharedPreferences by lazy { createPreferences() }
-
-    private fun createPreferences(): SharedPreferences = try {
-        buildEncryptedPreferences()
-    } catch (e: Exception) {
-        // Typowy scenariusz: przywrocenie kopii zapasowej na nowe urzadzenie.
-        // Zaszyfrowany plik przyjezdza z backupu, ale klucz z Keystore juz nie -
-        // kazdy odczyt konczy sie wtedy AEADBadTagException / InvalidProtocolBufferException
-        // i aplikacja wpada w petle crashy przy starcie.
-        Log.e(TAG, "Nie udalo sie otworzyc zaszyfrowanych preferencji - odtwarzam od zera", e)
-        deleteCorruptedPreferences()
-        try {
-            buildEncryptedPreferences()
-        } catch (fatal: Exception) {
-            // Ostatnia deska ratunku - aplikacja dziala, uzytkownik musi ponownie
-            // wpisac klucz API. Lepsze niz crash przy kazdym uruchomieniu.
-            Log.e(TAG, "Szyfrowane preferencje niedostepne, uzywam pamieci ulotnej", fatal)
-            context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
-        }
-    }
-
-    private fun buildEncryptedPreferences(): SharedPreferences {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        return EncryptedSharedPreferences.create(
-            context,
-            PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
-
-    private fun deleteCorruptedPreferences() {
-        runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-            File(context.applicationInfo.dataDir, "shared_prefs/$PREFS_NAME.xml").delete()
-        }.onFailure { Log.w(TAG, "Nie udalo sie usunac uszkodzonych preferencji", it) }
-    }
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun saveOpenAiApiKey(apiKey: String) {
-        sharedPreferences.edit().putString(KEY_OPENAI_API_KEY, apiKey).apply()
+        val encrypted = cryptoManager.encrypt(apiKey)
+        if (encrypted == null) {
+            // Nie zapisujemy klucza otwartym tekstem, gdy Keystore zawiedzie.
+            clearOpenAiApiKey()
+            return
+        }
+        prefs.edit().putString(KEY_OPENAI_API_KEY, encrypted).apply()
     }
 
-    fun getOpenAiApiKey(): String? = sharedPreferences.getString(KEY_OPENAI_API_KEY, null)
+    fun getOpenAiApiKey(): String? {
+        val stored = prefs.getString(KEY_OPENAI_API_KEY, null) ?: return null
+        val decrypted = cryptoManager.decrypt(stored)
+        if (decrypted == null) {
+            // Szyfrogram jest nieodzyskiwalny (uszkodzony plik, uniewazniony
+            // klucz Keystore). Kasujemy wpis, zeby uzytkownik dostal czyste
+            // pole zamiast bledu przy kazdej probie transkrypcji.
+            clearOpenAiApiKey()
+            return null
+        }
+        return decrypted.ifBlank { null }
+    }
 
-    /** Usuwa wpis zamiast zapisywac pusty napis. */
     fun clearOpenAiApiKey() {
-        sharedPreferences.edit().remove(KEY_OPENAI_API_KEY).apply()
+        prefs.edit().remove(KEY_OPENAI_API_KEY).apply()
     }
 
     fun saveLanguage(language: String) {
-        sharedPreferences.edit().putString(KEY_LANGUAGE, language).apply()
+        prefs.edit().putString(KEY_LANGUAGE, language).apply()
     }
 
-    fun getLanguage(): String = sharedPreferences.getString(KEY_LANGUAGE, DEFAULT_LANGUAGE) ?: DEFAULT_LANGUAGE
+    fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, DEFAULT_LANGUAGE) ?: DEFAULT_LANGUAGE
 
     fun saveAiModel(model: String) {
-        sharedPreferences.edit().putString(KEY_AI_MODEL, model).apply()
+        prefs.edit().putString(KEY_AI_MODEL, model).apply()
     }
 
-    fun getAiModel(): String = sharedPreferences.getString(KEY_AI_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+    fun getAiModel(): String = prefs.getString(KEY_AI_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
 
     fun saveRequireBiometrics(require: Boolean) {
-        sharedPreferences.edit().putBoolean(KEY_REQUIRE_BIOMETRICS, require).apply()
+        prefs.edit().putBoolean(KEY_REQUIRE_BIOMETRICS, require).apply()
     }
 
-    fun getRequireBiometrics(): Boolean = sharedPreferences.getBoolean(KEY_REQUIRE_BIOMETRICS, false)
+    fun getRequireBiometrics(): Boolean = prefs.getBoolean(KEY_REQUIRE_BIOMETRICS, false)
 
     companion object {
-        private const val TAG = "SettingsRepository"
-        private const val PREFS_NAME = "secret_shared_prefs"
-        private const val FALLBACK_PREFS_NAME = "settings_fallback"
+        private const val PREFS_NAME = "recai_settings"
         const val DEFAULT_LANGUAGE = "pl"
         const val DEFAULT_MODEL = "gpt-3.5-turbo"
 

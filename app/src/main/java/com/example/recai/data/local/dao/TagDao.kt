@@ -10,17 +10,17 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TagDao {
     @Insert
-    fun insertTag(tag: TagEntity): Long
+    suspend fun insertTag(tag: TagEntity): Long
 
     @androidx.room.Update
-    fun updateTag(tag: TagEntity)
+    suspend fun updateTag(tag: TagEntity)
 
     @Delete
-    fun deleteTag(tag: TagEntity)
+    suspend fun deleteTag(tag: TagEntity)
 
     @Query("SELECT * FROM tags ORDER BY name ASC")
     fun getAllTags(): Flow<List<TagEntity>>
     
     @Query("SELECT * FROM tags WHERE name = :name LIMIT 1")
-    fun getTagByName(name: String): TagEntity?
+    suspend fun getTagByName(name: String): TagEntity?
 }

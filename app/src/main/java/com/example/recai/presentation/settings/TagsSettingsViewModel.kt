@@ -7,14 +7,12 @@ import com.example.recai.data.local.dao.RecordingDao
 import com.example.recai.data.local.dao.TagDao
 import com.example.recai.data.local.entity.TagEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -41,20 +39,18 @@ class TagsSettingsViewModel @Inject constructor(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val exists = withContext(Dispatchers.IO) { tagDao.getTagByName(trimmed) != null }
+            val exists = tagDao.getTagByName(trimmed) != null
             if (exists) {
                 _error.value = R.string.tags_duplicate
                 return@launch
             }
-            withContext(Dispatchers.IO) {
-                tagDao.insertTag(TagEntity(name = trimmed, colorHex = colorHex))
-            }
+            tagDao.insertTag(TagEntity(name = trimmed, colorHex = colorHex))
             onDone()
         }
     }
 
     fun removeTag(tag: TagEntity) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             tagDao.deleteTag(tag)
         }
     }
@@ -63,16 +59,14 @@ class TagsSettingsViewModel @Inject constructor(
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val clash = withContext(Dispatchers.IO) { tagDao.getTagByName(trimmed) }
+            val clash = tagDao.getTagByName(trimmed)
             if (clash != null && clash.id != tag.id) {
                 _error.value = R.string.tags_duplicate
                 return@launch
             }
-            withContext(Dispatchers.IO) {
-                tagDao.updateTag(tag.copy(name = trimmed, colorHex = newColorHex))
-                if (trimmed != tag.name) {
-                    renameTagInRecordings(tag.name, trimmed)
-                }
+            tagDao.updateTag(tag.copy(name = trimmed, colorHex = newColorHex))
+            if (trimmed != tag.name) {
+                renameTagInRecordings(tag.name, trimmed)
             }
             onDone()
         }

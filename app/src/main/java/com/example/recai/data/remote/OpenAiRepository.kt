@@ -22,7 +22,7 @@ import javax.inject.Inject
 class OpenAiRepository @Inject constructor(
     private val openAiApi: OpenAiApi,
     private val settingsRepository: SettingsRepository,
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
 
     suspend fun transcribeFile(file: File): Result<String> = withContext(Dispatchers.IO) {

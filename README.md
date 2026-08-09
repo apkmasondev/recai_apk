@@ -10,13 +10,13 @@ Głównym wyróżnikiem (USP) projektu jest **100% prywatności** i **architektu
 
 1. **Stabilne nagrywanie w tle**: Wykorzystanie systemu Android `Foreground Service` z wymaganym typem usługi `microphone` oraz powiadomieniem. Aplikacja nagrywa stabilnie nawet przy zablokowanym ekranie.
 2. **Lokalny zapis**: Wszystkie pliki dźwiękowe są zapisywane lokalnie jako bezstratne pliki WAV (PCM 16kHz mono), a dane tekstowe, podsumowania i tagi trafiają do lokalnej bazy danych SQLite (Room DB).
-3. **Bezpieczeństwo klucza API**: Klucz API OpenAI użytkownika jest bezpiecznie przechowywany i szyfrowany przy użyciu biblioteki `androidx.security:security-crypto` w sprzętowym module Keystore urządzenia (`EncryptedSharedPreferences`).
+3. **Bezpieczeństwo klucza API**: Klucz API OpenAI użytkownika jest szyfrowany algorytmem AES-256-GCM kluczem trzymanym w systemowym `AndroidKeyStore`. Materiał klucza nigdy nie opuszcza Keystore, a na urządzeniach z odpowiednim sprzętem operacje wykonuje TEE.
 4. **Transkrypcja Whisper & Podsumowanie GPT**: Użytkownik płaci groszowe stawki bezpośrednio OpenAI za przetworzony czas (Whisper: ~$0.006/min; GPT: ułamki centa za podsumowanie). Wyniki są zapisywane trwale, by uniknąć ponownych kosztów.
 5. **System Tagowania**: Możliwość organizowania nagrań przy pomocy kolorowych, w pełni konfigurowalnych tagów oraz natychmiastowe filtrowanie w bibliotece nagrań.
 6. **Premium Cyberpunk Neon UI**: Luksusowa, ciemna szata graficzna z płynnymi animacjami (w tym pulsacja visualizera audio) i nowoczesnym stylem premium.
 7. **Optymalizacja buildu release (R8/ProGuard)**: Wersja release jest minifikowana i obfuskowana przez R8, z regułami `keep` dla modeli DTO (Gson czyta je refleksyjnie) i warstwy prezentacji. Odczyt bazy i klucza API odbywa się poza wątkiem głównym.
 
-> **Uwaga o wersjach ≤ 1.3**: audyt z sierpnia 2026 wykazał, że wcześniejsze buildy release były wadliwe — pusty `proguard-rules.pro` powodował, że R8 usuwał z APK warstwę sieciową i część ekranów, a plik `releases/RecAI_v1.3.apk` był w ogóle niepodpisany. Szczegóły i pełna lista poprawek: [CHANGELOG.md](CHANGELOG.md). Używaj wersji **1.4 lub nowszej**.
+> **Uwaga o wersjach ≤ 1.3**: audyt z sierpnia 2026 wykazał, że wcześniejsze buildy release były wadliwe — pusty `proguard-rules.pro` powodował, że R8 usuwał z APK warstwę sieciową i część ekranów, a plik `releases/RecAI_v1.3.apk` był w ogóle niepodpisany. Szczegóły i pełna lista poprawek: [CHANGELOG.md](CHANGELOG.md). Używaj wersji **1.5 lub nowszej**.
 
 ---
 

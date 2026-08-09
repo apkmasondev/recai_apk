@@ -30,8 +30,8 @@ android {
         applicationId = "com.example.recai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.4"
+        versionCode = 5
+        versionName = "1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("pl", "en")
     }
@@ -166,7 +166,7 @@ dependencies {
   implementation(libs.retrofit.converter.gson)
   implementation(libs.okhttp.logging)
 
-  // Security
-  implementation(libs.androidx.security.crypto)
+  // Security - klucz API szyfrowany bezposrednio przez AndroidKeyStore
+  // (androidx.security:security-crypto zostalo wycofane przez Google).
   implementation(libs.androidx.biometric)
 }
