@@ -1,208 +1,228 @@
 package com.example.recai.service
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import dagger.hilt.android.qualifiers.ApplicationContext
+import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.io.RandomAccessFile
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class AudioRecorder @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
+class AudioRecorder @Inject constructor() {
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
     private val recorderScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private var currentOutputFile: File? = null
-    
     private val _isRecordingFlow = MutableStateFlow(false)
     val isRecordingFlow: StateFlow<Boolean> = _isRecordingFlow.asStateFlow()
 
     private val _amplitudeFlow = MutableStateFlow(0)
     val amplitudeFlow: StateFlow<Int> = _amplitudeFlow.asStateFlow()
 
+    /** Liczba bajtow PCM zapisanych w ostatnim nagraniu - zrodlo prawdy dla czasu trwania. */
+    @Volatile
+    private var lastRecordedBytes: Long = 0L
+
     companion object {
+        private const val TAG = "AudioRecorder"
         private const val SAMPLE_RATE = 16000 // 16kHz to dobry balans dla ASR
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        private val BUFFER_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
+        private const val BITS_PER_SAMPLE = 16
+        private const val CHANNELS = 1
+        private val WAV_HEADER_SIZE = WavHeader.SIZE_BYTES
+        private const val STOP_TIMEOUT_MS = 2000L
+
+        /** Bajtow na sekunde surowego PCM - do przeliczenia dlugosci nagrania. */
+        const val BYTES_PER_SECOND = SAMPLE_RATE * CHANNELS * BITS_PER_SAMPLE / 8
+
+        /**
+         * getMinBufferSize moze zwrocic ERROR (-1) lub ERROR_BAD_VALUE (-2).
+         * Bez tego zabezpieczenia ByteArray(BUFFER_SIZE) rzucalo
+         * NegativeArraySizeException juz przy inicjalizacji klasy.
+         */
+        private val BUFFER_SIZE: Int = AudioRecord
+            .getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
+            .let { if (it > 0) it * 2 else BYTES_PER_SECOND }
     }
 
+    /**
+     * Rozpoczyna nagrywanie do wskazanego pliku.
+     *
+     * @return true jesli sprzet zostal poprawnie zajety i nagrywanie ruszylo.
+     *   Wczesniej metoda zwracala Unit, przez co serwis pokazywal powiadomienie
+     *   "trwa nagrywanie" nawet gdy AudioRecord w ogole sie nie zainicjalizowal.
+     */
     @SuppressLint("MissingPermission")
     @Synchronized
-    fun startRecording(outputFile: File) {
-        if (_isRecordingFlow.value) return
-        
-        currentOutputFile = outputFile
-        
-        audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            SAMPLE_RATE,
-            CHANNEL_CONFIG,
-            AUDIO_FORMAT,
-            BUFFER_SIZE
-        )
+    fun startRecording(outputFile: File): Boolean {
+        if (_isRecordingFlow.value) return true
 
-        if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-            audioRecord?.release()
-            audioRecord = null
-            _isRecordingFlow.value = false
-            return
+        val record = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                CHANNEL_CONFIG,
+                AUDIO_FORMAT,
+                BUFFER_SIZE
+            )
+        } catch (e: IllegalArgumentException) {
+            Log.e(TAG, "Nie udalo sie utworzyc AudioRecord", e)
+            null
+        } catch (e: SecurityException) {
+            // Brak RECORD_AUDIO - uprawnienie moglo zostac cofniete w trakcie dzialania.
+            Log.e(TAG, "Brak uprawnienia RECORD_AUDIO", e)
+            null
         }
 
-        audioRecord?.startRecording()
-        _isRecordingFlow.value = true
+        if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+            record?.release()
+            audioRecord = null
+            _isRecordingFlow.value = false
+            return false
+        }
 
-        recordingJob = recorderScope.launch {
-            writeAudioDataToFile(outputFile)
+        audioRecord = record
+        lastRecordedBytes = 0L
+
+        return try {
+            record.startRecording()
+            _isRecordingFlow.value = true
+            recordingJob = recorderScope.launch {
+                writeAudioDataToFile(record, outputFile)
+            }
+            true
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "startRecording() odrzucone przez system", e)
+            record.release()
+            audioRecord = null
+            _isRecordingFlow.value = false
+            false
         }
     }
 
-    private suspend fun writeAudioDataToFile(file: File) {
+    /**
+     * Zatrzymuje nagrywanie i czeka az watek zapisu zakonczy prace.
+     *
+     * Wczesniej metoda robila cancel() + release() bez oczekiwania. Poniewaz
+     * AudioRecord.read() jest blokujace i niepodatne na anulowanie coroutine,
+     * watek zapisu potrafil wywolac read() na juz zwolnionym obiekcie
+     * (use-after-release) albo dopisac naglowek WAV po zamknieciu pliku.
+     *
+     * @return liczba zapisanych bajtow PCM (0 jesli nic nie nagrano).
+     */
+    fun stopRecording(): Long {
+        val job: Job?
+        val record: AudioRecord?
+        synchronized(this) {
+            if (!_isRecordingFlow.value && recordingJob == null) return 0L
+            // Ustawienie flagi konczy petle w writeAudioDataToFile po biezacym read().
+            _isRecordingFlow.value = false
+            job = recordingJob
+            record = audioRecord
+        }
+
+        // Zatrzymujemy akwizycje, ale NIE zwalniamy jeszcze obiektu - trwajace
+        // read() musi miec szanse wrocic zanim wywolamy release().
+        try {
+            if (record?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                record.stop()
+            }
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "stop() na AudioRecord w nieprawidlowym stanie", e)
+        }
+
+        // Czekamy na domkniecie pliku i naglowka WAV. Limit czasu chroni przed
+        // zablokowaniem watku wolajacego, gdyby read() nie wrocil (martwy sprzet).
+        runBlocking {
+            withTimeoutOrNull(STOP_TIMEOUT_MS) { job?.join() }
+                ?: Log.w(TAG, "Watek zapisu nie zakonczyl sie w ${STOP_TIMEOUT_MS}ms")
+        }
+
+        synchronized(this) {
+            audioRecord?.release()
+            audioRecord = null
+            recordingJob = null
+            _amplitudeFlow.value = 0
+        }
+        return lastRecordedBytes
+    }
+
+    private suspend fun writeAudioDataToFile(record: AudioRecord, file: File) {
         val buffer = ByteArray(BUFFER_SIZE)
-        var success = false
+        var totalAudioLen = 0L
+        var headerWritten = false
         try {
             FileOutputStream(file).use { os ->
-                // Rezerwujemy miejsce na nagłówek WAV (44 bajty)
-                writeWavHeader(os, 0, 0, SAMPLE_RATE, 1, 16)
+                // Rezerwujemy miejsce na naglowek WAV (44 bajty) - uzupelnimy go po zamknieciu strumienia.
+                os.write(ByteArray(WAV_HEADER_SIZE))
+                headerWritten = true
 
-                var totalAudioLen: Long = 0
                 while (_isRecordingFlow.value && currentCoroutineContext().isActive) {
-                    val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
+                    val read = record.read(buffer, 0, buffer.size)
                     if (read > 0) {
                         os.write(buffer, 0, read)
                         totalAudioLen += read
-                        
-                        // Obliczenie amplitudy do wizualizacji
-                        val maxAmplitude = calculateAmplitude(buffer, read)
-                        _amplitudeFlow.value = maxAmplitude
+                        _amplitudeFlow.value = calculateAmplitude(buffer, read)
+                    } else if (read < 0) {
+                        // ERROR_INVALID_OPERATION / ERROR_DEAD_OBJECT - dalsze czytanie nie ma sensu.
+                        Log.e(TAG, "AudioRecord.read() zwrocil blad: $read")
+                        break
                     }
                 }
-                
-                // Poprawiamy nagłówek na koniec
-                updateWavHeader(file, totalAudioLen)
-                success = true
+                os.flush()
             }
+
+            // Naglowek uzupelniamy dopiero po zamknieciu FileOutputStream, zeby
+            // dwa uchwyty do tego samego pliku nie nadpisywaly sie nawzajem.
+            if (totalAudioLen > 0) {
+                writeWavHeader(file, totalAudioLen)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Blad zapisu nagrania", e)
         } finally {
-            if (!success) {
+            lastRecordedBytes = totalAudioLen
+            // Plik bez probek audio to smiec - usuwamy, ale tylko gdy faktycznie nic nie zapisano.
+            if (totalAudioLen == 0L && headerWritten && file.exists()) {
                 file.delete()
             }
+            _amplitudeFlow.value = 0
         }
     }
 
     private fun calculateAmplitude(buffer: ByteArray, readSize: Int): Int {
         var max = 0
-        for (i in 0 until readSize step 2) {
-            if (i + 1 < readSize) {
-                // Konwersja 16-bitowego PCM z little-endian
-                val low = buffer[i].toInt() and 0xFF
-                val high = buffer[i + 1].toInt() shl 8
-                val sample = (high or low).toShort()
-                val absSample = Math.abs(sample.toInt())
-                if (absSample > max) {
-                    max = absSample
-                }
-            }
+        var i = 0
+        while (i + 1 < readSize) {
+            // Konwersja 16-bitowego PCM z little-endian
+            val low = buffer[i].toInt() and 0xFF
+            val high = buffer[i + 1].toInt() shl 8
+            val sample = (high or low).toShort()
+            val absSample = kotlin.math.abs(sample.toInt())
+            if (absSample > max) max = absSample
+            i += 2
         }
         return max
     }
 
-    @Synchronized
-    fun stopRecording() {
-        _isRecordingFlow.value = false
-        recordingJob?.cancel()
-        audioRecord?.apply {
-            try { stop() } catch (e: Exception) {}
-            release()
-        }
-        audioRecord = null
-        _amplitudeFlow.value = 0
-    }
-
-    private fun writeWavHeader(
-        out: FileOutputStream,
-        totalAudioLen: Long,
-        totalDataLen: Long,
-        longSampleRate: Int,
-        channels: Int,
-        byteRate: Int
-    ) {
-        val header = ByteArray(44)
-        header[0] = 'R'.code.toByte() // RIFF/WAVE header
-        header[1] = 'I'.code.toByte()
-        header[2] = 'F'.code.toByte()
-        header[3] = 'F'.code.toByte()
-        header[4] = (totalDataLen and 0xff).toByte()
-        header[5] = (totalDataLen shr 8 and 0xff).toByte()
-        header[6] = (totalDataLen shr 16 and 0xff).toByte()
-        header[7] = (totalDataLen shr 24 and 0xff).toByte()
-        header[8] = 'W'.code.toByte()
-        header[9] = 'A'.code.toByte()
-        header[10] = 'V'.code.toByte()
-        header[11] = 'E'.code.toByte()
-        header[12] = 'f'.code.toByte() // 'fmt ' chunk
-        header[13] = 'm'.code.toByte()
-        header[14] = 't'.code.toByte()
-        header[15] = ' '.code.toByte()
-        header[16] = 16 // 4 bytes: size of 'fmt ' chunk
-        header[17] = 0
-        header[18] = 0
-        header[19] = 0
-        header[20] = 1 // format = 1
-        header[21] = 0
-        header[22] = channels.toByte()
-        header[23] = 0
-        header[24] = (longSampleRate and 0xff).toByte()
-        header[25] = (longSampleRate shr 8 and 0xff).toByte()
-        header[26] = (longSampleRate shr 16 and 0xff).toByte()
-        header[27] = (longSampleRate shr 24 and 0xff).toByte()
-        val byteRateVal = longSampleRate * channels * byteRate / 8
-        header[28] = (byteRateVal and 0xff).toByte()
-        header[29] = (byteRateVal shr 8 and 0xff).toByte()
-        header[30] = (byteRateVal shr 16 and 0xff).toByte()
-        header[31] = (byteRateVal shr 24 and 0xff).toByte()
-        header[32] = (channels * byteRate / 8).toByte() // block align
-        header[33] = 0
-        header[34] = byteRate.toByte() // bits per sample
-        header[35] = 0
-        header[36] = 'd'.code.toByte()
-        header[37] = 'a'.code.toByte()
-        header[38] = 't'.code.toByte()
-        header[39] = 'a'.code.toByte()
-        header[40] = (totalAudioLen and 0xff).toByte()
-        header[41] = (totalAudioLen shr 8 and 0xff).toByte()
-        header[42] = (totalAudioLen shr 16 and 0xff).toByte()
-        header[43] = (totalAudioLen shr 24 and 0xff).toByte()
-        out.write(header, 0, 44)
-    }
-
-    private fun updateWavHeader(file: File, totalAudioLen: Long) {
-        val totalDataLen = totalAudioLen + 36
+    /**
+     * Zapisuje kompletny naglowek WAV na poczatku gotowego pliku.
+     */
+    private fun writeWavHeader(file: File, totalAudioLen: Long) {
+        val header = WavHeader.build(totalAudioLen, SAMPLE_RATE, CHANNELS, BITS_PER_SAMPLE)
         RandomAccessFile(file, "rw").use { raf ->
-            raf.seek(4) // chunk size
-            raf.write((totalDataLen and 0xff).toInt())
-            raf.write((totalDataLen shr 8 and 0xff).toInt())
-            raf.write((totalDataLen shr 16 and 0xff).toInt())
-            raf.write((totalDataLen shr 24 and 0xff).toInt())
-            raf.seek(40) // data size
-            raf.write((totalAudioLen and 0xff).toInt())
-            raf.write((totalAudioLen shr 8 and 0xff).toInt())
-            raf.write((totalAudioLen shr 16 and 0xff).toInt())
-            raf.write((totalAudioLen shr 24 and 0xff).toInt())
+            raf.seek(0)
+            raf.write(header)
         }
     }
 }

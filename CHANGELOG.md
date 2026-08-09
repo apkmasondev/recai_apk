@@ -2,6 +2,140 @@
 
 Wszystkie znaczące zmiany w tym projekcie będą udokumentowane w tym pliku.
 
+## [1.4] - 2026-08-09
+
+Wydanie w całości poświęcone audytowi kodu. Nie dodano nowych funkcji — naprawiono
+błędy funkcji istniejących.
+
+### Krytyczne
+
+- **Build release nie zawierał znacznej części aplikacji.** Plik `proguard-rules.pro`
+  był pusty, mimo że `isMinifyEnabled = true`. R8 w trybie *full mode* usuwał kod
+  uznany za nieosiągalny i obfuskował nazwy pól DTO, które Gson odczytuje
+  refleksyjnie. Analiza puli stringów `classes.dex` wydanego APK wykazała brak
+  `whisper-1`, `v1/audio/transcriptions`, `Bearer `, `audio/wav`, pól `messages`
+  i `choices` oraz wszystkich napisów z ekranów biblioteki, szczegółów i tagów.
+  `OpenAiRepository` figurował w `mapping.txt` jako `R8$$REMOVED$$CLASS$$529`.
+  W praktyce wydany build nie potrafił wykonać transkrypcji ani podsumowania.
+  Po dodaniu reguł pula stringów wzrosła z 15 318 do 27 445.
+- **`releases/RecAI_v1.3.apk` był niepodpisany** — to bajt w bajt
+  `app-release-unsigned.apk` po zmianie nazwy. `apksigner` odrzucał go
+  komunikatem *„Missing META-INF/MANIFEST.MF"*; pliku nie dało się zainstalować
+  na żadnym urządzeniu. `RecAI_v1.2.apk` był z kolei podpisany kluczem debugowym
+  Androida (`CN=Android Debug`). Dodano `signingConfig` czytany z
+  `keystore.properties` (plik i keystore poza repozytorium).
+
+### Bezpieczeństwo
+
+- Manifest nie odwoływał się do `backup_rules.xml` ani `data_extraction_rules.xml` —
+  oba pliki były osierocone, a `allowBackup="true"` oznaczał backup wszystkiego.
+  Zaszyfrowany klucz API trafiał do chmury bez klucza z Keystore, więc po
+  przywróceniu na nowym urządzeniu każdy odczyt kończył się `AEADBadTagException`
+  i pętlą awarii przy starcie. Reguły wykluczają teraz klucz, bazę i nagrania.
+- Blokadę biometryczną dało się całkowicie ominąć: gdy `canAuthenticate()` zwracało
+  wartość inną niż `BIOMETRIC_SUCCESS`, aplikacja wpuszczała użytkownika bez
+  weryfikacji. Wystarczyło włączyć blokadę, a potem usunąć odcisk w ustawieniach
+  systemu.
+- Jedna nietrafiona próba odcisku (`onAuthenticationFailed`) trwale blokowała
+  dostęp bez możliwości ponowienia. Dodano fallback do PIN-u/wzoru/hasła.
+- `HttpLoggingInterceptor` na poziomie `BODY` wypisywał do logcata pełną
+  transkrypcję i treść podsumowania. Interceptor jest teraz tworzony wyłącznie
+  w buildach debug i na poziomie `BASIC`.
+- Pole klucza API nie wyłączało autokorekty — klawiatura zapisywała klucz
+  w słowniku użytkownika. Dodano też podgląd wpisywanej wartości.
+- Powiadomienie usługi nagrywania ustawione jako `VISIBILITY_PRIVATE`.
+- Wymuszony `ConnectionSpec.MODERN_TLS`.
+
+### Stabilność i współbieżność
+
+- `AudioRecorder.stopRecording()` anulował korutynę i natychmiast wywoływał
+  `release()`, podczas gdy wątek zapisu wisiał w blokującym `AudioRecord.read()` —
+  use-after-release na obiekcie natywnym.
+- Nagłówek WAV był poprawiany przez `RandomAccessFile` wewnątrz bloku
+  `FileOutputStream.use`, czyli na drugim otwartym uchwycie do tego samego pliku.
+- `getMinBufferSize()` może zwrócić -1/-2; brak sprawdzenia dawał
+  `NegativeArraySizeException` już przy inicjalizacji klasy.
+- Wyjątek w trakcie zapisu zostawiał flagę nagrywania w stanie `true` na zawsze,
+  blokując kolejne nagrania aż do restartu procesu.
+- Zatrzymanie tuż po starcie mogło wyprzedzić asynchroniczny zapis do bazy, przez
+  co nagranie na stałe zostawało w statusie `RECORDING` z długością 0.
+- `onStartCommand` z nieznaną akcją nie wywoływał `startForeground()`, co przy
+  restarcie usługi kończyło się `ForegroundServiceDidNotStartInTimeException`.
+- Dodano jawny `FOREGROUND_SERVICE_TYPE_MICROPHONE` (wymagany od API 34).
+- `AUDIOFOCUS_LOSS_TRANSIENT` i `CAN_DUCK` przerywały nagranie — zwykłe
+  powiadomienie systemowe kasowało długie nagrywanie.
+- `catch (Exception)` w warstwie sieciowej połykał `CancellationException`,
+  przez co anulowane żądanie zostawiało UI w stanie „przetwarzanie" na zawsze.
+- Długość nagrania liczona z faktycznych próbek PCM zamiast z zegara ściennego.
+
+### Utrata danych i błędy logiczne
+
+- Transkrypcja trafiała do bazy dopiero razem z podsumowaniem, więc błąd zapytania
+  GPT kasował opłacony wynik Whisper. Zapis jest teraz dwuetapowy, doszło też
+  ponowienie samego podsumowania.
+- Usunięcie nagrania i tagu było natychmiastowe po jednym dotknięciu, bez
+  potwierdzenia i bez cofnięcia. Dodano dialogi potwierdzenia.
+- Suwak postępu na dowolnym kafelku przewijał aktualnie odtwarzane, zupełnie inne
+  nagranie.
+- Zmiana nazwy tagu aktualizowała tylko tabelę `tags`, więc nagrania traciły
+  przypisanie i kolor.
+- `Color.parseColor` był wołany bez zabezpieczenia w czterech miejscach — jeden
+  uszkodzony wpis w tabeli `tags` wywracał całą kompozycję ekranu.
+- Odmowa `POST_NOTIFICATIONS` całkowicie blokowała nagrywanie, mimo że to
+  uprawnienie nie jest wymagane do działania usługi pierwszoplanowej.
+- Trwała odmowa `RECORD_AUDIO` nie dawała żadnej ścieżki wyjścia.
+- Nieprawidłowy klucz API i duplikat tagu były odrzucane bez żadnego komunikatu.
+- Błąd podsumowania nie był w ogóle pokazywany, gdy transkrypcja już istniała.
+- Filtr tagów porównywał się z zaszytym napisem „Wszystkie".
+- `file_paths.xml` wskazywał `external-files-path`, a nagrania leżą w `filesDir`.
+
+### Wydajność i UX
+
+- `themes.xml` dziedziczył po `Theme.Material.Light` — białe mrugnięcie przy
+  każdym zimnym starcie mimo ciemnego motywu Compose.
+- `EncryptedSharedPreferences` inicjalizowało `MasterKey` w konstruktorze
+  `@Singleton`, a `SettingsViewModel` czytał preferencje w inicjalizatorach pól —
+  odszyfrowanie przez Keystore odbywało się na wątku głównym.
+- Timeouty 30 s były za krótkie dla uploadu kilkunastu megabajtów; podniesione do
+  180 s. Dodano kontrolę limitu 25 MB przed wysyłką.
+- Błędy sieciowe raportowane były jako sama nazwa klasy wyjątku. Teraz 401/413/429,
+  5xx, timeout i brak sieci mają osobne komunikaty.
+- Odtwarzanie leciało dalej po opuszczeniu ekranu biblioteki.
+- Usunięto zaszyte kolory (`0xFF121212`, `0xFF1E1E1E`, `Color.White`, `Color.Gray`)
+  odstające od motywu Cyberpunk Neon; podniesiono kontrast tekstu drugorzędnego.
+- Włączono `isShrinkResources`.
+
+### Dostępność
+
+- Przycisk nagrywania nie miał żadnego opisu dla czytnika ekranu (był tylko
+  rysowanym kółkiem), a pauza była tekstem `"||"`.
+- Wiersze wyboru języka i modelu były klikalne wyłącznie w obszarze samego kółka.
+- Cele dotyku podniesione do 48 dp.
+- Licznik czasu nagrywania ogłaszany jako `liveRegion`.
+- Zaznaczenie koloru tagu robione półprzezroczystą bielą było niewidoczne na
+  jasnych próbkach — zastąpione obramowaniem i ikoną.
+
+### Dług technologiczny
+
+- Usunięto `MainScreenTest`, który odwoływał się do nieistniejącego
+  `MainScreen(FAKE_DATA)` — źródło `androidTest` w ogóle się nie kompilowało.
+- Dodano pierwsze testy jednostkowe (11 testów: nagłówek WAV, parsowanie tagów).
+- Wszystkie napisy interfejsu przeniesione z kodu Kotlin do `res/values/strings.xml`.
+- Usunięto nieużywany plugin `kotlin.plugin.serialization` (projekt używa Gson).
+- Wydzielono wspólne `parseTagColor`/`splitTags`/`tagColorFor` zamiast
+  pięciokrotnie powielonej logiki.
+- Uzupełniono typografię — wcześniej nadpisany był wyłącznie `bodyLarge`.
+
+### Znane ograniczenia
+
+- Brak migracji Room 1→2 i 2→3 (baza jest w wersji 6, migracje zaczynają się od 3).
+  Użytkownicy bardzo starych wersji nadal doświadczą awarii przy aktualizacji.
+- `androidx.security:security-crypto` pozostaje w wersji `1.1.0-alpha06`;
+  biblioteka jest oznaczona przez Google jako wycofywana i wymaga osobnej decyzji
+  o migracji.
+- APK v1.4 jest podpisany **nowym** kluczem. Instalacja „na wierzch" wersji 1.2
+  (klucz debugowy) nie zadziała — trzeba odinstalować starą wersję.
+
 ## [1.3] - 2026-06-17
 
 ### Faza 1: MVP - Rdzeń nagrywania

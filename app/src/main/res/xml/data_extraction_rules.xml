@@ -1,19 +1,20 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Reguly dla Androida 12+ (android:dataExtractionRules).
+   Zakres jak w backup_rules.xml - patrz komentarz tam.
+
+   device-transfer (przenoszenie na nowe urzadzenie) rowniez pomija klucz API,
+   bo material kryptograficzny z Keystore nie jest przenoszony.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
+        <exclude domain="sharedpref" path="settings_fallback.xml" />
+        <exclude domain="database" path="recai_db" />
+        <exclude domain="file" path="." />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
+        <exclude domain="sharedpref" path="settings_fallback.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

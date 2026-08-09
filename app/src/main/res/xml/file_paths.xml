@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+   Nagrania trafiaja do wewnetrznego filesDir (Context.getFilesDir), a nie do
+   katalogu external-files. Poprzednia deklaracja wskazywala na zly obszar,
+   przez co FileProvider nie potrafilby udostepnic zadnego pliku WAV.
+-->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-files-path name="recordings" path="." />
+    <files-path name="recordings" path="." />
 </paths>

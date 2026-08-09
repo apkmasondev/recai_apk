@@ -30,6 +30,16 @@ interface RecordingDao {
 
     @Query("UPDATE recordings SET transcription = :transcription, summary = :summary WHERE id = :id")
     fun updateTranscriptionAndSummary(id: Long, transcription: String, summary: String)
+
+    /**
+     * Zapis samej transkrypcji. Pozwala utrwalic (platny) wynik Whisper
+     * niezaleznie od tego, czy pozniejsze podsumowanie GPT sie powiedzie.
+     */
+    @Query("UPDATE recordings SET transcription = :transcription WHERE id = :id")
+    fun updateTranscription(id: Long, transcription: String)
+
+    @Query("UPDATE recordings SET summary = :summary WHERE id = :id")
+    fun updateSummary(id: Long, summary: String)
     
     @androidx.room.Delete
     fun deleteRecording(recording: RecordingEntity)
@@ -39,4 +49,8 @@ interface RecordingDao {
 
     @Query("UPDATE recordings SET tags = :tags WHERE id = :id")
     fun updateTags(id: Long, tags: String)
+
+    /** Nagrania majace przypisany jakikolwiek tag - uzywane przy zmianie nazwy tagu. */
+    @Query("SELECT * FROM recordings WHERE tags != ''")
+    fun getRecordingsWithTags(): List<RecordingEntity>
 }

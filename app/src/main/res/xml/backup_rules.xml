@@ -1,13 +1,19 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Reguly kopii zapasowej dla Androida 11 i starszych (android:fullBackupContent).
+
+   Zaszyfrowane preferencje sa celowo wykluczone: klucz glowny zyje w sprzetowym
+   Keystore i NIE jest przenoszony razem z backupem. Przywrocenie takiego pliku
+   na innym urzadzeniu dawaloby nieodszyfrowywalne dane i crash przy starcie.
+
+   Nagrania audio i baza Room tez sa wykluczone - to prywatne dane glosowe,
+   ktore nie powinny trafiac do chmury bez swiadomej zgody uzytkownika.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="secret_shared_prefs.xml" />
+    <exclude domain="sharedpref" path="settings_fallback.xml" />
+    <exclude domain="database" path="recai_db" />
+    <exclude domain="database" path="recai_db-shm" />
+    <exclude domain="database" path="recai_db-wal" />
+    <exclude domain="file" path="." />
 </full-backup-content>
